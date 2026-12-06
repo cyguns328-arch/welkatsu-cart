@@ -197,7 +197,7 @@ body.sp .list{padding-bottom:40px}
     <button class="btn" type="submit">入れる</button>
   </form>
 </div>
-<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 16（つながらない原因を表示）</div>
+<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 17（GitHub版のつなぎ方を改善）</div>
 <div class="live" id="live" hidden><video id="liveV" playsinline muted autoplay></video><div class="lframe"></div><div class="lbar"><span id="liveL">バーコードを枠に合わせてください</span><label class="btn ghost" for="scanF" id="liveF">写真で読む</label><button class="btn" id="liveX">閉じる</button></div></div>
 <div class="dlg" id="dlg"><div class="box" id="box"></div></div>
 <div class="toast" id="toast"></div>
@@ -208,18 +208,26 @@ body.sp .list{padding-bottom:40px}
   var m = raw.match(/macros\/s\/([A-Za-z0-9_-]+)/), id = m ? m[1] : (/^[A-Za-z0-9_-]{20,}$/.test(raw) ? raw : '');
   var API = id ? 'https://script.google.com/macros/s/' + id + '/exec' : '';
   window.WK_API = API;
+  var seq = 0;
+  function jsonp(fn, args) {
+    return new Promise(function (ok, ng) {
+      var name = 'wkcb' + Date.now().toString(36) + (seq++), sc = document.createElement('script'), done = false;
+      var fin = function () { done = true; clearTimeout(tm); try { delete window[name]; } catch (e) { window[name] = undefined; } sc.remove(); };
+      window[name] = function (j) { fin(); if (j && j.ok) ok(j.res); else ng(new Error((j && j.err) || 'エラー')); };
+      var tm = setTimeout(function () { if (!done) { fin(); ng(new Error('Googleから返事がありません。電波を確認してください')); } }, 25000);
+      sc.onerror = function () { if (!done) { fin(); ng(new Error('Googleにつながりません。URLが「…/exec」で、アクセスできるユーザーが「全員」か確認してください')); } };
+      sc.onload = function () { setTimeout(function () { if (!done) { fin(); ng(new Error('Google側のコードが古いままです。最新のCodeを貼って、デプロイを管理→鉛筆→「新バージョン」でデプロイしてください')); } }, 50); };
+      sc.src = API + '?cb=' + name + '&fn=' + encodeURIComponent(fn) + '&a=' + encodeURIComponent(JSON.stringify(args)) + '&t=' + Date.now();
+      document.head.appendChild(sc);
+    });
+  }
   function post(fn, args) {
     if (!API) return Promise.reject(new Error('未設定'));
-    return fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
-      .catch(function () { throw new Error('Googleにつながりません。URLが「…/exec」か、アクセスできるユーザーが「全員」か確認してください'); })
-      .then(function (r) { return r.text().then(function (t) { return { s: r.status, t: t }; }); })
-      .then(function (x) {
-        var j; try { j = JSON.parse(x.t); } catch (e) {
-          if (/doPost/.test(x.t)) throw new Error('Google側のコードが古いままです。最新のCodeを貼って「新バージョン」でデプロイしてください');
-          if (/accounts\.google|ServiceLogin|signin/i.test(x.t)) throw new Error('Googleのログインが求められています。デプロイの「アクセスできるユーザー」を「全員」にしてください');
-          throw new Error('Googleから予想外の返事がありました（' + x.s + '）');
-        }
-        if (!j.ok) throw new Error(j.err || 'エラー'); return j.res; });
+    if (fn === 'setAvatar') {
+      return fetch(API, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ fn: fn, args: args }) })
+        .then(function () { return jsonp('getState', [args[0]]); });
+    }
+    return jsonp(fn, args);
   }
   window.google = { script: { get run() {
     var ok, ng, h = { withSuccessHandler: function (f) { ok = f; return p; }, withFailureHandler: function (f) { ng = f; return p; } };
