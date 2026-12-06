@@ -198,7 +198,7 @@ body.sp .list{padding-bottom:40px}
     <button class="btn" type="submit">入れる</button>
   </form>
 </div>
-<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 19（iPhone対応の中継）</div>
+<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 20（カメラ読取→自動で戻る）</div>
 <div class="live" id="live" hidden><video id="liveV" playsinline muted autoplay></video><div class="lframe"></div><div class="lbar"><span id="liveL">バーコードを枠に合わせてください</span><label class="btn ghost" for="scanF" id="liveF">写真で読む</label><button class="btn" id="liveX">閉じる</button></div></div>
 <div class="dlg" id="dlg"><div class="box" id="box"></div></div>
 <div class="toast" id="toast"></div>
@@ -610,6 +610,11 @@ body.sp .list{padding-bottom:40px}
     }).withFailureHandler(function () { toast('商品名を調べられませんでした'); }).lookupJan(code);
   }
   $('scanL').addEventListener('click', function (e) {
+    if (window.WK_SCAN && window.WK_SELF && !window.WK_LIVE) {
+      e.preventDefault();
+      var a = document.createElement('a'); a.href = window.WK_SCAN + '#' + encodeURIComponent(window.WK_SELF); a.target = '_top';
+      document.body.appendChild(a); a.click(); a.remove(); return;
+    }
     if (!window.WK_LIVE || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     e.preventDefault();
     $('live').hidden = false; $('liveL').textContent = 'カメラを準備中…';
@@ -675,6 +680,7 @@ body.sp .list{padding-bottom:40px}
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
 
   go(thisMonth());
+  if (window.WK_JAN) setTimeout(function () { gotCode(window.WK_JAN); }, 300);
   startPoll();
   if (!me) setTimeout(askName, 400);
 }

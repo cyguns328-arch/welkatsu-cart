@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>バーコード読取</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* ウェル活カゴのバーコード読取ページ。読み取ったらGoogle版アプリへ ?jan= を付けて戻る */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans",system-ui,sans-serif}
+.wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+video{flex:1;width:100%;min-height:0;object-fit:cover;background:#111}
+.frame{position:absolute;left:10%;right:10%;top:35%;height:18%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+.bar{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px);background:#111;font-size:13px}
+.btn{height:46px;border:0;border-radius:12px;padding:0 14px;font:inherit;font-weight:700;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.p{background:#2a8c72;color:#fff}.g{background:transparent;color:#fff;border:1.5px solid #555}
+#f{position:absolute;width:1px;height:1px;opacity:0}
+.msg{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 14px);text-align:center;font-weight:700;text-shadow:0 1px 4px #000}
+</style></head><body>
+<div class="wrap">
+  <video id="v" playsinline muted autoplay></video>
+  <div class="frame"></div>
+  <div class="msg" id="m">カメラを準備中…</div>
+  <div class="bar"><span id="s">バーコードを枠に合わせてください</span><label class="btn g" for="f">写真で読む</label><a class="btn p" id="x" href="#">戻る</a></div>
+</div>
+<input type="file" id="f" accept="image/*" capture="environment">
+<script>
+{
+  var back = decodeURIComponent((location.hash || '').slice(1));
+  if (!/^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(back)) back = '';
+  var $ = function (i) { return document.getElementById(i); };
+  var reader = null, done = false;
+  function go(code) {
+    if (done) return; done = true;
+    try { if (reader) reader.reset(); } catch (e) {}
+    if (!back) { $('m').textContent = '読み取り：' + code + '（戻り先がわかりません。アプリから開いてください）'; return; }
+    $('m').textContent = '読み取りました：' + code;
+    location.replace(back + (code ? '?jan=' + encodeURIComponent(code) : ''));
+  }
+  $('x').onclick = function (e) { e.preventDefault(); if (back) { done = true; try { if (reader) reader.reset(); } catch (x) {} location.replace(back); } else history.back(); };
+  function hints(ZX) {
+    var h = new Map();
+    h.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E]);
+    return h;
+  }
+  function start() {
+    var ZX = window.ZXing;
+    if (!ZX) { $('m').textContent = '読み取りの準備ができませんでした。電波を確認してください'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('m').textContent = 'カメラが使えません。「写真で読む」を使ってください'; return; }
+    reader = new ZX.BrowserMultiFormatReader(hints(ZX), 200);
+    reader.decodeFromConstraints({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }, $('v'), function (res) {
+      if (res) { if (navigator.vibrate) navigator.vibrate(60); go(res.getText()); }
+    }).then(function () { $('m').textContent = ''; }, function () { $('m').textContent = 'カメラが使えませんでした。「写真で読む」を使ってください'; });
+  }
+  $('f').onchange = function () {
+    var file = this.files && this.files[0]; this.value = ''; if (!file || !window.ZXing) return;
+    var ZX = window.ZXing, url = URL.createObjectURL(file), img = new Image();
+    $('m').textContent = '読み取り中…';
+    img.onload = function () {
+      var r = new ZX.MultiFormatReader(), h = hints(ZX); h.set(ZX.DecodeHintType.TRY_HARDER, true); r.setHints(h);
+      var W = img.naturalWidth, H = img.naturalHeight, sizes = [1400, 900, 2000];
+      for (var rot = 0; rot < 2; rot++) for (var i = 0; i < sizes.length; i++) {
+        var k = Math.min(1, sizes[i] / Math.max(W, H)), w = Math.round(W * k), hh = Math.round(H * k), c = document.createElement('canvas');
+        c.width = rot ? hh : w; c.height = rot ? w : hh;
+        var g = c.getContext('2d'); if (rot) { g.translate(hh, 0); g.rotate(Math.PI / 2); } g.drawImage(img, 0, 0, w, hh);
+        try { var t = r.decode(new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.HTMLCanvasElementLuminanceSource(c)))).getText(); URL.revokeObjectURL(url); go(t); return; } catch (e) {}
+      }
+      URL.revokeObjectURL(url); $('m').textContent = 'バーコードが読めませんでした。近づけてもう一度';
+    };
+    img.src = url;
+  };
+  var sc = document.createElement('script');
+  sc.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  sc.onload = start; sc.onerror = function () { $('m').textContent = '読み取りの準備ができませんでした。電波を確認してください'; };
+  document.head.appendChild(sc);
+}
+</script>
+</body></html>
