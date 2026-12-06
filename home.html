@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ウェル活</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="ウェル活"><meta name="theme-color" content="#c8efe3">
+<style>
+html,body{margin:0;background:#f3fbf8;color:#24453b;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans",system-ui,sans-serif}
+main{max-width:420px;margin:0 auto;padding:36px 22px}
+img{width:72px;height:72px;border-radius:16px;display:block;margin:0 auto 10px}
+h1{text-align:center;font-size:20px;margin:0 0 18px}
+ol{background:#fff;border-radius:14px;padding:16px 16px 16px 36px;margin:0 0 18px}
+li{margin:4px 0}
+a.b{display:block;text-align:center;background:#2f8a6c;color:#fff;text-decoration:none;border-radius:12px;padding:12px;font-weight:600}
+.e{color:#b4463c;text-align:center}
+</style></head><body><main id="m"></main>
+<script>
+(function () {
+  var exec = ''; try { exec = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  var ok = /^https:\/\/script\.google\.com\/[A-Za-z0-9_\/.\-]+\/exec$/.test(exec);
+  var m = document.getElementById('m');
+  if (!ok) { m.innerHTML = '<h1>ウェル活</h1><p class="e">アプリのURLが入っていません。アプリの一番下の「ホーム画面にアイコンを追加」から開いてください。</p>'; return; }
+  // ホーム画面から開いたとき（URLに go=1 が付いている）は、すぐアプリへ
+  if (/[?&]go=1/.test(location.search) || navigator.standalone) { location.replace(exec); return; }
+  // このまま「ホーム画面に追加」したら、次からはすぐアプリが開くURLになるようにしておく
+  history.replaceState(null, '', location.pathname + '?go=1' + location.hash);
+  m.innerHTML = '<img src="icon-180.png" alt=""><h1>ウェル活</h1><ol><li>画面下の <b>共有ボタン</b>（□に↑）を押す</li><li><b>「ホーム画面に追加」</b>を押す</li><li>名前が「ウェル活」になっているのを確認して <b>追加</b></li></ol>' +
+    '<p style="font-size:13px;color:#5b7a70">「Webアプリとして開く」というスイッチが出たら、オフにしてください。</p>' +
+    '<a class="b" id="go">アプリに戻る</a>';
+  document.getElementById('go').href = exec;
+})();
+</script></body></html>
