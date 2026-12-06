@@ -197,7 +197,7 @@ body.sp .list{padding-bottom:40px}
     <button class="btn" type="submit">入れる</button>
   </form>
 </div>
-<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 15（カメラで読取・GitHub版対応）</div>
+<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 16（つながらない原因を表示）</div>
 <div class="live" id="live" hidden><video id="liveV" playsinline muted autoplay></video><div class="lframe"></div><div class="lbar"><span id="liveL">バーコードを枠に合わせてください</span><label class="btn ghost" for="scanF" id="liveF">写真で読む</label><button class="btn" id="liveX">閉じる</button></div></div>
 <div class="dlg" id="dlg"><div class="box" id="box"></div></div>
 <div class="toast" id="toast"></div>
@@ -211,8 +211,15 @@ body.sp .list{padding-bottom:40px}
   function post(fn, args) {
     if (!API) return Promise.reject(new Error('未設定'));
     return fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
-      .then(function (r) { if (!r.ok) throw new Error('通信エラー'); return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.err || 'エラー'); return j.res; });
+      .catch(function () { throw new Error('Googleにつながりません。URLが「…/exec」か、アクセスできるユーザーが「全員」か確認してください'); })
+      .then(function (r) { return r.text().then(function (t) { return { s: r.status, t: t }; }); })
+      .then(function (x) {
+        var j; try { j = JSON.parse(x.t); } catch (e) {
+          if (/doPost/.test(x.t)) throw new Error('Google側のコードが古いままです。最新のCodeを貼って「新バージョン」でデプロイしてください');
+          if (/accounts\.google|ServiceLogin|signin/i.test(x.t)) throw new Error('Googleのログインが求められています。デプロイの「アクセスできるユーザー」を「全員」にしてください');
+          throw new Error('Googleから予想外の返事がありました（' + x.s + '）');
+        }
+        if (!j.ok) throw new Error(j.err || 'エラー'); return j.res; });
   }
   window.google = { script: { get run() {
     var ok, ng, h = { withSuccessHandler: function (f) { ok = f; return p; }, withFailureHandler: function (f) { ng = f; return p; } };
@@ -226,7 +233,7 @@ body.sp .list{padding-bottom:40px}
 <script>
 {
   var S = { month: '', items: [], budget: null, rate: 66.7, months: [], avatars: {}, prev: [] };
-  var pending = 0, lastNew = '', pollT = null, gen = 0;
+  var pending = 0, lastNew = '', pollT = null, gen = 0, lastErr = '';
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var yen = function (n) { return '¥' + Math.round(n).toLocaleString('ja-JP'); };
@@ -244,8 +251,9 @@ body.sp .list{padding-bottom:40px}
   var shift = function (m, k) { var p = m.split('-'); var d = new Date(+p[0], +p[1] - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   var me = store.get('wk-name');
 
+  document.querySelector('.sync').addEventListener('click', function () { if (lastErr) toast(lastErr); });
   function toast(t) { var e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 2600); }
-  function sync(state) { $('dot').className = 'dot' + (state === 'ok' ? '' : state === 'err' ? ' err' : ' busy'); $('syncL').textContent = state === 'ok' ? '最新' : state === 'err' ? 'オフライン' : '同期中'; }
+  function sync(state) { if (state === 'ok') lastErr = ''; $('dot').className = 'dot' + (state === 'ok' ? '' : state === 'err' ? ' err' : ' busy'); $('syncL').textContent = state === 'ok' ? '最新' : state === 'err' ? 'オフライン' : '同期中'; }
 
   function call(fn, args, cb) {
     pending++; gen++; sync('busy');
@@ -259,7 +267,7 @@ body.sp .list{padding-bottom:40px}
     var g = gen;
     google.script.run
       .withSuccessHandler(function (st) { if (!pending && g === gen && st.month === S.month) { apply(st); sync('ok'); } })
-      .withFailureHandler(function () { sync('err'); })
+      .withFailureHandler(function (e) { sync('err'); var m = (e && e.message) || ''; if (m && m !== lastErr) { lastErr = m; toast(m); } })
       .getState(S.month);
   }
   function apply(st) { S.items = st.items; S.budget = st.budget; S.rate = st.rate; S.months = st.months; S.avatars = st.avatars || {}; S.prev = st.prev || []; render(); if (prevOpen) prevList(); }
