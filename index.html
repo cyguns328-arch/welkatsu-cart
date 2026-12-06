@@ -198,7 +198,7 @@ body.sp .list{padding-bottom:40px}
     <button class="btn" type="submit">入れる</button>
   </form>
 </div>
-<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 18（エラー内容を画面に表示）</div>
+<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 19（iPhone対応の中継）</div>
 <div class="live" id="live" hidden><video id="liveV" playsinline muted autoplay></video><div class="lframe"></div><div class="lbar"><span id="liveL">バーコードを枠に合わせてください</span><label class="btn ghost" for="scanF" id="liveF">写真で読む</label><button class="btn" id="liveX">閉じる</button></div></div>
 <div class="dlg" id="dlg"><div class="box" id="box"></div></div>
 <div class="toast" id="toast"></div>
@@ -216,19 +216,49 @@ body.sp .list{padding-bottom:40px}
       var fin = function () { done = true; clearTimeout(tm); try { delete window[name]; } catch (e) { window[name] = undefined; } sc.remove(); };
       window[name] = function (j) { fin(); if (j && j.ok) ok(j.res); else ng(new Error((j && j.err) || 'エラー')); };
       var tm = setTimeout(function () { if (!done) { fin(); ng(new Error('Googleから返事がありません。電波を確認してください')); } }, 25000);
-      sc.onerror = function () { if (!done) { fin(); ng(new Error('Googleにつながりません。URLが「…/exec」で、アクセスできるユーザーが「全員」か確認してください')); } };
+      sc.onerror = function () { if (!done) { fin(); var er = new Error('Googleにつながりません。URLが「…/exec」で、アクセスできるユーザーが「全員」か確認してください'); er.net = true; ng(er); } };
       sc.onload = function () { setTimeout(function () { if (!done) { fin(); ng(new Error('Google側のコードが古いままです。最新のCodeを貼って、デプロイを管理→鉛筆→「新バージョン」でデプロイしてください')); } }, 50); };
       sc.src = API + '?cb=' + name + '&fn=' + encodeURIComponent(fn) + '&a=' + encodeURIComponent(JSON.stringify(args)) + '&t=' + Date.now();
       document.head.appendChild(sc);
     });
   }
+  var mode = '', bridgeWin = null, bridgeP = null, waits = {};
+  try { mode = localStorage.getItem('wk-mode-' + id) || ''; } catch (e) {}
+  window.addEventListener('message', function (e) {
+    var d = e.data; if (!d || typeof d !== 'object') return;
+    if (d.wkBridge === 'ready' && bridgeP && bridgeP.res) { bridgeWin = e.source; bridgeP.res(); bridgeP.res = null; return; }
+    if (d.wkId && waits[d.wkId] && e.source === bridgeWin) { var w = waits[d.wkId]; delete waits[d.wkId]; if (d.ok) w.ok(d.res); else w.ng(new Error(d.err || 'エラー')); }
+  });
+  function initBridge() {
+    if (bridgeP) return bridgeP.p;
+    bridgeP = {};
+    bridgeP.p = new Promise(function (res, rej) {
+      bridgeP.res = res;
+      var f = document.createElement('iframe'); f.src = API + '?bridge=1'; f.title = 'Google連携'; f.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;left:-9px;top:-9px';
+      document.body.appendChild(f);
+      setTimeout(function () { if (bridgeP.res) { bridgeP.res = null; var x = bridgeP.p; bridgeP = null; f.remove(); rej(new Error('Googleにつながりません（中継もできませんでした）。iPhoneの広告ブロックやVPNを一度オフにして試してください')); } }, 20000);
+    });
+    return bridgeP.p;
+  }
+  function viaBridge(fn, args) {
+    return initBridge().then(function () {
+      return new Promise(function (ok, ng) {
+        var k = 'm' + Date.now().toString(36) + (seq++); waits[k] = { ok: ok, ng: ng };
+        bridgeWin.postMessage({ wkId: k, fn: fn, args: args }, '*');
+        setTimeout(function () { if (waits[k]) { delete waits[k]; ng(new Error('Googleから返事がありません。電波を確認してください')); } }, 30000);
+      });
+    });
+  }
   function post(fn, args) {
     if (!API) return Promise.reject(new Error('未設定'));
-    if (fn === 'setAvatar') {
-      return fetch(API, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ fn: fn, args: args }) })
-        .then(function () { return jsonp('getState', [args[0]]); });
-    }
-    return jsonp(fn, args);
+    if (mode === 'bridge') return viaBridge(fn, args);
+    var p = fn === 'setAvatar'
+      ? fetch(API, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ fn: fn, args: args }) }).then(function () { return jsonp('getState', [args[0]]); })
+      : jsonp(fn, args);
+    return p.catch(function (e) {
+      if (!e.net) throw e;
+      return viaBridge(fn, args).then(function (r) { mode = 'bridge'; try { localStorage.setItem('wk-mode-' + id, 'bridge'); } catch (x) {} return r; });
+    });
   }
   window.google = { script: { get run() {
     var ok, ng, h = { withSuccessHandler: function (f) { ok = f; return p; }, withFailureHandler: function (f) { ng = f; return p; } };
