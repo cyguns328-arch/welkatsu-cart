@@ -198,7 +198,7 @@ body.sp .list{padding-bottom:40px}
     <button class="btn" type="submit">入れる</button>
   </form>
 </div>
-<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 20（カメラ読取→自動で戻る）</div>
+<div style="text-align:center;font-size:13px;color:var(--sub);padding:0 0 200px">ver 22（商品検索の結果を表示）</div>
 <div class="live" id="live" hidden><video id="liveV" playsinline muted autoplay></video><div class="lframe"></div><div class="lbar"><span id="liveL">バーコードを枠に合わせてください</span><label class="btn ghost" for="scanF" id="liveF">写真で読む</label><button class="btn" id="liveX">閉じる</button></div></div>
 <div class="dlg" id="dlg"><div class="box" id="box"></div></div>
 <div class="toast" id="toast"></div>
@@ -605,7 +605,7 @@ body.sp .list{padding-bottom:40px}
     pendingJan = code;
     google.script.run.withSuccessHandler(function (r) {
       if (r && r.name) { $('nameI').value = r.name; toast(r.source === 'saved' ? '前に入れた商品名を入れました' : '商品名を入れました。長ければ直してください'); }
-      else toast('商品名が見つかりませんでした。入れて追加すると、次からは自動で入ります');
+      else toast((r && r.note ? r.note + '。' : '商品名が見つかりませんでした。') + '名前を入れて追加すると、次からは自動で入ります');
       ($('nameI').value ? $('priceI') : $('nameI')).focus();
     }).withFailureHandler(function () { toast('商品名を調べられませんでした'); }).lookupJan(code);
   }
